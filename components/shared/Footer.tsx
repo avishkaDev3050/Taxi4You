@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   motion,
@@ -30,8 +30,12 @@ const ADDRESS = "14/B/29/1 Upper Tank Road, Hanthana Housing Scheme, Kandy";
 const EMAIL = "bookings@taxi4you.lk";
 
 export default function Footer() {
-  const currentYear = new Date().getFullYear();
+  const [currentYear, setCurrentYear] = useState<number>(2026);
   const [waLine, setWaLine] = useState<string>(WHATSAPP_PRIMARY);
+
+  useEffect(() => {
+    setCurrentYear(new Date().getFullYear());
+  }, []);
 
   const deckRef = useRef<HTMLDivElement | null>(null);
   const mouseX = useMotionValue(0);
