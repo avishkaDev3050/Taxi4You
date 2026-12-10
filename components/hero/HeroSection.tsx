@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import {
@@ -10,6 +10,7 @@ import {
   Users,
   Briefcase,
   Waves,
+  CarFront,
   MessageCircle,
   ArrowRight,
   Play,
@@ -20,20 +21,102 @@ import {
   Image as ImageIcon,
   Navigation,
   ChevronRight,
+  Route,
+  Loader2,
 } from "lucide-react";
 
 const WHATSAPP_PRIMARY = "94717156616";
 const WHATSAPP_SECONDARY = "94761122133";
+const LKR_PER_USD = 332.6;
 const EASE_PREMIUM = [0.22, 1, 0.36, 1] as const;
 
 const BACKGROUND_POSTER = "/images/hero-poster.jpg";
 const SHOWCASE_VIDEO = "/videos/hero-drive.mp4";
 const SHOWCASE_IMAGE = "/images/hero-poster.jpg";
 
+interface VehicleOption {
+  id: string;
+  name: string;
+  capacityLabel: string;
+  maxPassengers: number;
+  rateLkrPerKm: number;
+}
+
+const VEHICLES: VehicleOption[] = [
+  {
+    id: "mini-car",
+    name: "Mini Car",
+    capacityLabel: "Up to 3 pax",
+    maxPassengers: 3,
+    rateLkrPerKm: 155,
+  },
+  {
+    id: "sedan",
+    name: "Sedan",
+    capacityLabel: "Up to 4 pax",
+    maxPassengers: 4,
+    rateLkrPerKm: 185,
+  },
+  {
+    id: "suv",
+    name: "SUV",
+    capacityLabel: "Up to 4 pax",
+    maxPassengers: 4,
+    rateLkrPerKm: 230,
+  },
+  {
+    id: "mini-van",
+    name: "Mini Van",
+    capacityLabel: "Up to 6 pax",
+    maxPassengers: 6,
+    rateLkrPerKm: 220,
+  },
+  {
+    id: "mini-bus",
+    name: "Mini Bus",
+    capacityLabel: "Up to 9 pax",
+    maxPassengers: 9,
+    rateLkrPerKm: 270,
+  },
+  {
+    id: "bus",
+    name: "Bus",
+    capacityLabel: "10+ pax",
+    maxPassengers: 14,
+    rateLkrPerKm: 290,
+  },
+  {
+    id: "coach",
+    name: "Coach",
+    capacityLabel: "15+ pax",
+    maxPassengers: 35,
+    rateLkrPerKm: 340,
+  },
+];
+
+interface RouteEstimate {
+  km: number;
+  durationText: string;
+  resolvedOrigin: string;
+  resolvedDestination: string;
+}
+
+function getRecommendedVehicleId(pax: number): string {
+  if (pax <= 3) return "mini-car";
+  if (pax <= 4) return "sedan";
+  if (pax <= 6) return "mini-van";
+  if (pax <= 9) return "mini-bus";
+  if (pax <= 14) return "bus";
+  return "coach";
+}
+
 export default function HeroSection() {
   const showcaseVideoRef = useRef<HTMLVideoElement | null>(null);
 
   const [tripType, setTripType] = useState<"one-way" | "round-trip">("one-way");
+  const [currency, setCurrency] = useState<"USD" | "LKR">("USD");
+  const [selectedVehicleId, setSelectedVehicleId] =
+    useState<string>("mini-car");
   const [pickup, setPickup] = useState("");
   const [dropoff, setDropoff] = useState("");
   const [date, setDate] = useState("");
@@ -42,9 +125,107 @@ export default function HeroSection() {
   const [surfboards, setSurfboards] = useState("0");
   const [waLine, setWaLine] = useState<string>(WHATSAPP_PRIMARY);
 
+  const [routeEstimate, setRouteEstimate] = useState<RouteEstimate | null>(
+    null
+  );
+  const [isCalculating, setIsCalculating] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
+
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
   const [showcaseMode, setShowcaseMode] = useState<"video" | "image">("video");
+
+  const activeVehicle =
+    VEHICLES.find((v) => v.id === selectedVehicleId) ?? VEHICLES[0];
+
+  useEffect(() => {
+    const cleanPickup = pickup.trim();
+    const cleanDropoff = dropoff.trim();
+
+    if (cleanPickup.length < 3 || cleanDropoff.length < 3) {
+      setRouteEstimate(null);
+      setRouteError(null);
+      setIsCalculating(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        setIsCalculating(true);
+        setRouteError(null);
+
+        const params = new URLSearchParams({
+          pickup: cleanPickup,
+          dropoff: cleanDropoff,
+        });
+
+        const res = await fetch(`/api/distance?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          setRouteEstimate(null);
+          setRouteError(data?.error ?? "Unable to calculate distance");
+          return;
+        }
+
+        setRouteEstimate({
+          km: data.km,
+          durationText: data.durationText,
+          resolvedOrigin: data.resolvedOrigin,
+          resolvedDestination: data.resolvedDestination,
+        });
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          setRouteEstimate(null);
+          setRouteError("Could not calculate route distance");
+        }
+      } finally {
+        setIsCalculating(false);
+      }
+    }, 650);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [pickup, dropoff]);
+
+  const handlePassengersChange = (value: string) => {
+    setPassengers(value);
+    const parsed = Number(value);
+    if (!Number.isNaN(parsed) && parsed >= 1) {
+      const current =
+        VEHICLES.find((v) => v.id === selectedVehicleId) ?? VEHICLES[0];
+      if (parsed > current.maxPassengers) {
+        setSelectedVehicleId(getRecommendedVehicleId(parsed));
+      }
+    }
+  };
+
+  const multiplier = tripType === "round-trip" ? 2 : 1;
+  const totalKm = routeEstimate
+    ? Number((routeEstimate.km * multiplier).toFixed(1))
+    : null;
+
+  const totalPriceLkr =
+    totalKm !== null ? Math.round(totalKm * activeVehicle.rateLkrPerKm) : null;
+  const totalPriceUsd =
+    totalPriceLkr !== null ? Math.round(totalPriceLkr / LKR_PER_USD) : null;
+
+  const ratePerKmDisplay =
+    currency === "USD"
+      ? `$${(activeVehicle.rateLkrPerKm / LKR_PER_USD).toFixed(2)}/km`
+      : `LKR ${activeVehicle.rateLkrPerKm}/km`;
+
+  const formattedTotalPrice =
+    totalPriceLkr !== null && totalPriceUsd !== null
+      ? currency === "USD"
+        ? `$${totalPriceUsd.toLocaleString()}`
+        : `LKR ${totalPriceLkr.toLocaleString()}`
+      : null;
 
   const togglePlay = () => {
     const vid = showcaseVideoRef.current;
@@ -67,11 +248,28 @@ export default function HeroSection() {
 
   const handleQuickQuote = (e: React.FormEvent) => {
     e.preventDefault();
+
+    const priceLine =
+      totalKm !== null &&
+      totalPriceUsd !== null &&
+      totalPriceLkr !== null &&
+      formattedTotalPrice !== null
+        ? `• Estimated Price: ${formattedTotalPrice} (${
+            currency === "USD"
+              ? `LKR ${totalPriceLkr.toLocaleString()}`
+              : `$${totalPriceUsd.toLocaleString()}`
+          } | ${totalKm} km @ LKR ${activeVehicle.rateLkrPerKm}/km${
+            routeEstimate?.durationText ? `, ~${routeEstimate.durationText}` : ""
+          })`
+        : `• Rate: ${ratePerKmDisplay} (LKR ${activeVehicle.rateLkrPerKm}/km)`;
+
     const lines = [
-      "Hello TAXI 4 YOU! I'd like a quick quote:",
+      "Hello TAXI 4 YOU! I'd like to book this ride:",
+      `• Vehicle: ${activeVehicle.name} (${activeVehicle.capacityLabel})`,
       `• Trip Type: ${tripType === "one-way" ? "One Way" : "Round Trip"}`,
       `• Pickup: ${pickup || "Not specified"}`,
       `• Drop-off: ${dropoff || "Not specified"}`,
+      priceLine,
       `• Date: ${date || "Flexible"}`,
       `• Passengers: ${passengers}`,
       `• Bags: ${bags}`,
@@ -259,27 +457,48 @@ export default function HeroSection() {
           transition={{ duration: 0.75, delay: 0.12, ease: EASE_PREMIUM }}
           className="lg:col-span-5"
         >
-          <div className="rounded-3xl bg-slate-950/80 backdrop-blur-2xl border border-white/15 p-6 sm:p-7 shadow-[0_24px_70px_rgba(0,0,0,0.75)]">
-            <div className="flex items-center justify-between gap-2 mb-5">
+          <div className="rounded-3xl bg-slate-950/85 backdrop-blur-2xl border border-white/15 p-6 sm:p-7 shadow-[0_24px_70px_rgba(0,0,0,0.75)]">
+            <div className="flex items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="text-xl font-bold text-white">
                   Get a quick price
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Fixed fare agreed before you travel
+                  {activeVehicle.name} • {ratePerKmDisplay}
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/25">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                Reply in minutes
-              </span>
+
+              <div className="inline-flex items-center rounded-full bg-white/[0.05] border border-white/10 p-1 text-xs font-extrabold">
+                <button
+                  type="button"
+                  onClick={() => setCurrency("USD")}
+                  className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+                    currency === "USD"
+                      ? "bg-amber-400 text-slate-950 shadow-sm"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  USD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrency("LKR")}
+                  className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+                    currency === "LKR"
+                      ? "bg-cyan-400 text-slate-950 shadow-sm"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  LKR
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-white/[0.04] border border-white/10 mb-4">
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-white/[0.04] border border-white/10 mb-3.5">
               <button
                 type="button"
                 onClick={() => setTripType("one-way")}
-                className={`py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                   tripType === "one-way"
                     ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-md"
                     : "text-slate-300 hover:text-white"
@@ -290,7 +509,7 @@ export default function HeroSection() {
               <button
                 type="button"
                 onClick={() => setTripType("round-trip")}
-                className={`py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                   tripType === "round-trip"
                     ? "bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 shadow-md"
                     : "text-slate-300 hover:text-white"
@@ -300,8 +519,35 @@ export default function HeroSection() {
               </button>
             </div>
 
-            <form onSubmit={handleQuickQuote} className="space-y-3.5">
-              <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 focus-within:border-amber-400/60 transition-colors">
+            <form onSubmit={handleQuickQuote} className="space-y-3">
+              <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-2.5 focus-within:border-amber-400/60 transition-colors">
+                <label className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CarFront size={12} className="text-amber-400" />
+                    Select Vehicle
+                  </span>
+                  <span className="text-amber-300">{ratePerKmDisplay}</span>
+                </label>
+                <select
+                  value={selectedVehicleId}
+                  onChange={(e) => setSelectedVehicleId(e.target.value)}
+                  className="w-full bg-transparent text-sm font-semibold text-white focus:outline-none cursor-pointer"
+                >
+                  {VEHICLES.map((v) => {
+                    const rateLabel =
+                      currency === "USD"
+                        ? `$${(v.rateLkrPerKm / LKR_PER_USD).toFixed(2)}/km`
+                        : `LKR ${v.rateLkrPerKm}/km`;
+                    return (
+                      <option key={v.id} value={v.id} className="bg-slate-900">
+                        {v.name} ({v.capacityLabel}) — {rateLabel}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-2.5 focus-within:border-amber-400/60 transition-colors">
                 <label className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                   <MapPin size={12} className="text-amber-400" />
                   Pickup
@@ -316,7 +562,7 @@ export default function HeroSection() {
                 />
               </div>
 
-              <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 focus-within:border-amber-400/60 transition-colors">
+              <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-2.5 focus-within:border-amber-400/60 transition-colors">
                 <label className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                   <Navigation size={12} className="text-cyan-400" />
                   Drop-off
@@ -331,8 +577,54 @@ export default function HeroSection() {
                 />
               </div>
 
+              {(isCalculating || routeEstimate || routeError) && (
+                <div className="rounded-2xl bg-gradient-to-r from-amber-400/12 via-cyan-400/10 to-emerald-400/12 border border-amber-400/30 px-4 py-3">
+                  {isCalculating ? (
+                    <div className="flex items-center gap-2 text-xs text-cyan-300 font-semibold">
+                      <Loader2 size={14} className="animate-spin" />
+                      <span>Calculating Sri Lanka road distance...</span>
+                    </div>
+                  ) : routeError ? (
+                    <p className="text-xs text-amber-300">{routeError}</p>
+                  ) : (
+                    routeEstimate &&
+                    totalKm !== null &&
+                    formattedTotalPrice !== null && (
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-300">
+                            <Route size={13} />
+                            <span>
+                              {totalKm} km{" "}
+                              {tripType === "round-trip" ? "(Round trip)" : ""}
+                            </span>
+                            {routeEstimate.durationText && (
+                              <span className="text-slate-400 font-normal">
+                                • {routeEstimate.durationText}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400">
+                            {activeVehicle.name} • {ratePerKmDisplay}
+                          </p>
+                        </div>
+
+                        <div className="text-right">
+                          <span className="text-[10px] uppercase tracking-wider text-slate-400 block">
+                            Estimated Fare
+                          </span>
+                          <span className="text-lg sm:text-xl font-black text-amber-300">
+                            {formattedTotalPrice}
+                          </span>
+                        </div>
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 focus-within:border-amber-400/60 transition-colors">
+                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-2.5 focus-within:border-amber-400/60 transition-colors">
                   <label className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     <Calendar size={12} className="text-amber-400" />
                     Date
@@ -345,7 +637,7 @@ export default function HeroSection() {
                   />
                 </div>
 
-                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 focus-within:border-amber-400/60 transition-colors">
+                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-2.5 focus-within:border-amber-400/60 transition-colors">
                   <label className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     <Users size={12} className="text-cyan-400" />
                     People
@@ -353,16 +645,16 @@ export default function HeroSection() {
                   <input
                     type="number"
                     min={1}
-                    max={15}
+                    max={50}
                     value={passengers}
-                    onChange={(e) => setPassengers(e.target.value)}
+                    onChange={(e) => handlePassengersChange(e.target.value)}
                     className="w-full bg-transparent text-sm text-white focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 focus-within:border-amber-400/60 transition-colors">
+                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-2.5 focus-within:border-amber-400/60 transition-colors">
                   <label className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     <Briefcase size={12} className="text-amber-400" />
                     How many bags
@@ -370,14 +662,14 @@ export default function HeroSection() {
                   <input
                     type="number"
                     min={0}
-                    max={20}
+                    max={40}
                     value={bags}
                     onChange={(e) => setBags(e.target.value)}
                     className="w-full bg-transparent text-sm text-white focus:outline-none"
                   />
                 </div>
 
-                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-3 focus-within:border-cyan-400/60 transition-colors">
+                <div className="rounded-2xl bg-white/[0.04] border border-white/10 px-4 py-2.5 focus-within:border-cyan-400/60 transition-colors">
                   <label className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                     <Waves size={12} className="text-cyan-400" />
                     How many surfboards
@@ -385,7 +677,7 @@ export default function HeroSection() {
                   <input
                     type="number"
                     min={0}
-                    max={10}
+                    max={20}
                     value={surfboards}
                     onChange={(e) => setSurfboards(e.target.value)}
                     className="w-full bg-transparent text-sm text-white focus:outline-none"
@@ -416,7 +708,11 @@ export default function HeroSection() {
                 className="w-full mt-1 py-3.5 px-5 rounded-2xl font-bold text-sm text-slate-950 bg-gradient-to-r from-emerald-400 to-emerald-500 hover:from-emerald-300 hover:to-emerald-400 shadow-[0_0_25px_rgba(16,185,129,0.35)] flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 <MessageCircle size={17} strokeWidth={2.4} />
-                <span>Get a price on WhatsApp</span>
+                <span>
+                  {formattedTotalPrice !== null
+                    ? `Book ${formattedTotalPrice} (${activeVehicle.name}) on WhatsApp`
+                    : `Get ${activeVehicle.name} Price on WhatsApp`}
+                </span>
                 <ArrowRight size={16} />
               </button>
             </form>
