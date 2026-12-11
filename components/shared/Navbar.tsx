@@ -3,13 +3,15 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence, MotionConfig } from "framer-motion";
-import { Menu, X, Car, Phone, MessageCircle } from "lucide-react";
+import { Menu, X, Car, Phone, MessageCircle, Languages } from "lucide-react";
+import { useLanguage, SupportedLang } from "@/components/shared/LanguageProvider";
 
 const WHATSAPP_PRIMARY = "94717156616";
 const WHATSAPP_SECONDARY = "94761122133";
 const EASE_PREMIUM = [0.22, 1, 0.36, 1] as const;
 
-const Navbar = () => {
+export default function Navbar() {
+  const { lang, setLang, isTranslatingSite, languages } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [waLine, setWaLine] = useState<string>(WHATSAPP_PRIMARY);
@@ -115,11 +117,11 @@ const Navbar = () => {
           }}
           className={`max-w-7xl mx-auto rounded-full transition-colors duration-500 border ${
             scrolled
-              ? "bg-slate-950/85 backdrop-blur-2xl border-amber-400/25 shadow-[0_14px_45px_rgba(0,0,0,0.72)] px-5 sm:px-7 py-2.5"
-              : "bg-slate-950/55 backdrop-blur-xl border-white/15 shadow-[0_10px_35px_rgba(0,0,0,0.45)] px-5 sm:px-7 py-3"
+              ? "bg-slate-950/85 backdrop-blur-2xl border-amber-400/25 shadow-[0_14px_45px_rgba(0,0,0,0.72)] px-4 sm:px-6 py-2.5"
+              : "bg-slate-950/55 backdrop-blur-xl border-white/15 shadow-[0_10px_35px_rgba(0,0,0,0.45)] px-4 sm:px-6 py-3"
           }`}
         >
-          <div className="flex justify-between items-center gap-4">
+          <div className="flex justify-between items-center gap-3">
             <div ref={logoSlotRef} className="relative shrink-0">
               <motion.div
                 initial={{
@@ -160,10 +162,13 @@ const Navbar = () => {
                     <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-cyan-300 ring-2 ring-slate-950" />
                   </div>
                   <div className="flex flex-col leading-none">
-                    <span className="text-lg sm:text-xl font-extrabold tracking-tight text-white">
+                    <span
+                      data-no-translate="true"
+                      className="text-lg sm:text-xl font-extrabold tracking-tight text-white"
+                    >
                       TAXI<span className="text-amber-400">4</span>YOU
                     </span>
-                    <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-400 group-hover:text-amber-300/90 transition-colors">
+                    <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-400 group-hover:text-amber-300/90 transition-colors">
                       Private Fleet
                     </span>
                   </div>
@@ -179,11 +184,11 @@ const Navbar = () => {
                 delay: 1.35,
                 ease: EASE_PREMIUM,
               }}
-              className="hidden lg:flex items-center gap-7"
+              className="hidden lg:flex items-center gap-6"
             >
               {navLinks.map((link, idx) => (
                 <motion.div
-                  key={link.name}
+                  key={link.href}
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{
@@ -195,7 +200,7 @@ const Navbar = () => {
                   <Link
                     href={link.href}
                     onClick={(e) => handleNavClick(e, link.href)}
-                    className="text-sm font-medium text-slate-300 hover:text-white transition-colors relative py-1 group block"
+                    className="text-sm font-medium text-slate-300 hover:text-white transition-colors relative py-1 group block whitespace-nowrap"
                   >
                     {link.name}
                     <span className="absolute bottom-0 left-0 w-0 h-[2px] rounded-full bg-gradient-to-r from-amber-400 to-cyan-300 transition-all duration-300 group-hover:w-full" />
@@ -214,11 +219,39 @@ const Navbar = () => {
               }}
               className="hidden md:flex items-center gap-2 shrink-0"
             >
+              <div
+                data-no-translate="true"
+                className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] border border-cyan-400/25 px-2.5 py-1.5 text-xs font-bold text-cyan-200"
+              >
+                <Languages
+                  size={13}
+                  className={`text-cyan-300 shrink-0 ${
+                    isTranslatingSite ? "animate-spin" : ""
+                  }`}
+                />
+                <select
+                  aria-label="Select website language"
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as SupportedLang)}
+                  className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer"
+                >
+                  {languages.map((item) => (
+                    <option
+                      key={item.code}
+                      value={item.code}
+                      className="bg-slate-950 text-white"
+                    >
+                      {item.shortLabel} • {item.nativeLabel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <div className="inline-flex items-center rounded-full bg-white/[0.04] border border-white/10 p-0.5 text-[11px] font-bold">
                 <button
                   type="button"
                   onClick={() => setWaLine(WHATSAPP_PRIMARY)}
-                  className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                  className={`px-2 py-1 rounded-full transition-all cursor-pointer ${
                     waLine === WHATSAPP_PRIMARY
                       ? "bg-amber-400/20 text-amber-300"
                       : "text-slate-400 hover:text-white"
@@ -229,7 +262,7 @@ const Navbar = () => {
                 <button
                   type="button"
                   onClick={() => setWaLine(WHATSAPP_SECONDARY)}
-                  className={`px-2.5 py-1 rounded-full transition-all cursor-pointer ${
+                  className={`px-2 py-1 rounded-full transition-all cursor-pointer ${
                     waLine === WHATSAPP_SECONDARY
                       ? "bg-cyan-400/20 text-cyan-300"
                       : "text-slate-400 hover:text-white"
@@ -241,7 +274,7 @@ const Navbar = () => {
 
               <a
                 href={`tel:${activePhoneDisplay}`}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold text-slate-200 bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 transition-all"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold text-slate-200 bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 transition-all"
               >
                 <Phone size={14} className="text-amber-400" />
                 <span>Call</span>
@@ -251,7 +284,7 @@ const Navbar = () => {
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold text-slate-950 bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 hover:brightness-105 shadow-[0_0_20px_rgba(52,211,153,0.3)] transition-all"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold text-slate-950 bg-gradient-to-r from-emerald-300 via-cyan-300 to-amber-300 hover:brightness-105 shadow-[0_0_20px_rgba(52,211,153,0.3)] transition-all"
               >
                 <MessageCircle size={14} strokeWidth={2.4} />
                 <span>WhatsApp</span>
@@ -285,10 +318,27 @@ const Navbar = () => {
                 transition={{ duration: 0.22, ease: "easeOut" }}
                 className="md:hidden mt-3 bg-slate-950/95 backdrop-blur-2xl border border-white/10 p-5 rounded-3xl shadow-[0_20px_50px_rgba(0,0,0,0.8)]"
               >
+                <div data-no-translate="true" className="flex flex-wrap gap-1.5 mb-4">
+                  {languages.map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      onClick={() => setLang(item.code)}
+                      className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                        lang === item.code
+                          ? "bg-gradient-to-r from-amber-300 to-cyan-300 text-slate-950"
+                          : "bg-white/[0.05] text-slate-300 border border-white/10"
+                      }`}
+                    >
+                      {item.shortLabel}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="flex flex-col gap-2">
                   {navLinks.map((link) => (
                     <Link
-                      key={link.name}
+                      key={link.href}
                       href={link.href}
                       className="px-4 py-2.5 rounded-2xl text-base font-medium text-slate-200 hover:text-amber-400 hover:bg-white/[0.05] transition-colors"
                       onClick={(e) => handleNavClick(e, link.href)}
@@ -355,6 +405,4 @@ const Navbar = () => {
       </header>
     </MotionConfig>
   );
-};
-
-export default Navbar;
+}
